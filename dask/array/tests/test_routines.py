@@ -660,6 +660,19 @@ def test_gradient(shape, varargs, axis, edge_order):
         )
 
 
+@pytest.mark.parametrize("dtype", ["datetime64[ns]", "timedelta64[ns]"])
+def test_gradient_temporal(dtype):
+    # Casting to float would lose one-nanosecond steps above 2**53.
+    x = (2**53 + np.arange(8, dtype=np.int64)).astype(dtype)
+    result = da.gradient(da.from_array(x, chunks=4), axis=0)
+    expected = np.gradient(x, axis=0)
+
+    assert result.dtype == expected.dtype
+    assert_eq(result, expected)
+    origin = np.datetime64("2020-01-01", "ns")
+    assert_eq(origin + result, origin + expected)
+
+
 def test_bincount():
     x = np.array([2, 1, 5, 2, 1])
     d = da.from_array(x, chunks=2)

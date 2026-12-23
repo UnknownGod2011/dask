@@ -688,12 +688,18 @@ def gradient(f, *varargs, axis=None, **kwargs):
             "Spacing must either be a single scalar, or a scalar / 1d-array per axis"
         )
 
-    if (
-        issubclass(f.dtype.type, (np.bool_, Integral))
-        or issubclass(f.dtype.type, Real)
-        and f.dtype.itemsize < 4
+    dtype = f.dtype
+    if dtype.kind in "mM":
+        # Avoid converting timedelta64 to float even though it is an Integral.
+        # Both datetime and timedelta inputs yield timedeltas of the same unit.
+        dtype = np.subtract.resolve_dtypes((dtype, dtype, None))[2]
+    elif (
+        issubclass(dtype.type, (np.bool_, Integral))
+        or issubclass(dtype.type, Real)
+        and dtype.itemsize < 4
     ):
         f = f.astype(float)
+        dtype = f.dtype
 
     results = []
     for i, ax in enumerate(axis):
@@ -721,7 +727,7 @@ def gradient(f, *varargs, axis=None, **kwargs):
         results.append(
             f.map_overlap(
                 _gradient_kernel,
-                dtype=f.dtype,
+                dtype=dtype,
                 depth={j: 1 if j == ax else 0 for j in range(f.ndim)},
                 boundary="none",
                 coord=varargs[i],
