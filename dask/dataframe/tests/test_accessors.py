@@ -97,6 +97,36 @@ def df_ddf():
     return df, ddf
 
 
+@pytest.mark.parametrize("method", ["floor", "ceil", "round", "normalize"])
+@pytest.mark.parametrize("freq", ["16h", "6h"])
+@pytest.mark.parametrize("known_divisions", [True, False])
+@pytest.mark.parametrize("as_index", [True, False])
+def test_datetime_rounding_divisions(method, freq, known_divisions, as_index):
+    dates = pd.date_range("2022-02-22", freq=freq, periods=12, name="date")
+    pdf = pd.Series(dates, index=dates)
+    ddf = dd.from_pandas(pdf, npartitions=3)
+    if not known_divisions:
+        ddf = ddf.clear_divisions()
+
+    args = () if method == "normalize" else ("D",)
+    if as_index:
+        result = getattr(ddf.index.dt, method)(*args)
+        expected = getattr(dates, method)(*args)
+        pd.testing.assert_index_equal(result.compute(), expected)
+        # Rounding may map rows on either side of an original partition
+        # boundary to the same timestamp. A known upper division must
+        # still be strictly greater than every value in its partition.
+        if result.known_divisions:
+            for i in range(result.npartitions - 1):
+                part = result.get_partition(i).compute()
+                assert part.max() < result.divisions[i + 1]
+    else:
+        result = getattr(ddf.dt, method)(*args)
+        expected = getattr(pdf.dt, method)(*args)
+        pd.testing.assert_series_equal(result.compute(), expected)
+        assert result.divisions == ddf.divisions
+
+
 @pytest.mark.filterwarnings("ignore:The behavior of DatetimeProperties")
 @pytest.mark.xfail(PANDAS_GE_300, reason="divisions are incorrect")
 def test_dt_accessor(df_ddf):
