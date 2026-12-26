@@ -220,6 +220,10 @@ def apply_gufunc(
         (vectors), a single integer is accepted instead of a single-element tuple,
         and for generalized ufuncs for which all outputs are scalars, the output
         tuples can be omitted.
+        For block execution, Dask moves the specified input core axes to the
+        end of each block, in the order listed in the corresponding axes tuple.
+        The function should operate on these trailing dimensions, regardless
+        of the original positions of the core axes.
     axis: int, optional, keyword only
         A single axis over which a generalized ufunc should operate. This is a short-cut
         for ufuncs that operate over a single, shared core dimension, equivalent to passing
@@ -271,6 +275,13 @@ def apply_gufunc(
     >>> mean.compute().shape
     (10, 20)
 
+    To reduce the first axis of a two-dimensional array, specify
+    ``axis=0`` in the call but reduce the last axis inside the function:
+
+    >>> a = da.from_array(np.arange(6).reshape(3, 2), chunks=(3, 1))
+    >>> total = da.apply_gufunc(lambda x: x.sum(axis=-1), "(i)->()", a, axis=0)
+    >>> total.compute()
+    array([6, 9])
 
     >>> def outer_product(x, y):
     ...     return np.einsum("i,j->ij", x, y)
@@ -568,6 +579,10 @@ class gufunc:
         (vectors), a single integer is accepted instead of a single-element tuple,
         and for generalized ufuncs for which all outputs are scalars, the output
         tuples can be omitted.
+        For block execution, Dask moves the specified input core axes to the
+        end of each block, in the order listed in the corresponding axes tuple.
+        The function should operate on these trailing dimensions, regardless
+        of the original positions of the core axes.
     axis: int, optional, keyword only
         A single axis over which a generalized ufunc should operate. This is a short-cut
         for ufuncs that operate over a single, shared core dimension, equivalent to passing
@@ -723,6 +738,10 @@ def as_gufunc(signature=None, **kwargs):
         (vectors), a single integer is accepted instead of a single-element tuple,
         and for generalized ufuncs for which all outputs are scalars, the output
         tuples can be omitted.
+        For block execution, Dask moves the specified input core axes to the
+        end of each block, in the order listed in the corresponding axes tuple.
+        The function should operate on these trailing dimensions, regardless
+        of the original positions of the core axes.
     axis: int, optional, keyword only
         A single axis over which a generalized ufunc should operate. This is a short-cut
         for ufuncs that operate over a single, shared core dimension, equivalent to passing
