@@ -1782,18 +1782,9 @@ def record_numeric_only_warnings():
 @pytest.mark.parametrize(
     "func",
     [
-        pytest.param(
-            "var",
-            marks=pytest.mark.xfail(reason="numeric_only=False not implemented"),
-        ),
-        pytest.param(
-            "std",
-            marks=pytest.mark.xfail(reason="numeric_only=False not implemented"),
-        ),
-        pytest.param(
-            "mean",
-            marks=pytest.mark.xfail(reason="numeric_only=False not implemented"),
-        ),
+        "var",
+        "std",
+        "mean",
         pytest.param(
             "sum",
             marks=pytest.mark.xfail(
@@ -1806,6 +1797,40 @@ def record_numeric_only_warnings():
 def test_std_object_dtype(func):
     df = pd.DataFrame({"x": [1, 2, 1], "y": ["a", "b", "c"], "z": [11.0, 22.0, 33.0]})
     ddf = dd.from_pandas(df, npartitions=2)
+
+    if func != "sum":
+        # The error for non-numeric data must not hide the working reductions.
+        frame_error = (
+            r"(?i)could not convert|cannot perform reduction|does not support reduction"
+        )
+        group_error = (
+            r"(?i)agg function failed|could not convert|does not support operation"
+        )
+        gb, gb_pd = ddf.groupby("x"), df.groupby("x")
+        for kwargs in ({}, {"numeric_only": False}):
+            with pytest.raises(TypeError, match=frame_error):
+                getattr(df, func)(**kwargs)
+            with pytest.raises(TypeError, match=frame_error):
+                getattr(ddf, func)(**kwargs).compute()
+
+            with pytest.raises((TypeError, ValueError), match=group_error):
+                getattr(gb_pd, func)(**kwargs)
+            with pytest.raises(
+                NotImplementedError, match="'numeric_only=False' is not implemented"
+            ):
+                getattr(gb, func)(**kwargs).compute()
+
+            assert_eq(getattr(gb_pd.z, func)(**kwargs), getattr(gb.z, func)(**kwargs))
+
+        assert_eq(
+            getattr(df, func)(numeric_only=True),
+            getattr(ddf, func)(numeric_only=True),
+        )
+        assert_eq(
+            getattr(gb_pd, func)(numeric_only=True),
+            getattr(gb, func)(numeric_only=True),
+        )
+        return
 
     # DataFrame
     # TODO: add deprecation warnings to match pandas
