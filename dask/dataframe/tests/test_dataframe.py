@@ -1394,8 +1394,7 @@ def test_quantile(method, quantile):
 )
 def test_quantile_missing(method):
     df = pd.DataFrame({"A": [0, np.nan, 2]})
-    # TODO: Test npartitions=2
-    # (see https://github.com/dask/dask/issues/9227)
+    # A single partition gives the exact median for this example.
     ddf = dd.from_pandas(df, npartitions=1)
     expected = df.quantile()
     result = ddf.quantile(method=method)
@@ -1404,6 +1403,40 @@ def test_quantile_missing(method):
     expected = df.A.quantile()
     result = ddf.A.quantile(method=method)
     assert_eq(result, expected)
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param(
+            "tdigest", marks=pytest.mark.skipif(not crick, reason="Requires crick")
+        ),
+        "dask",
+    ],
+)
+@pytest.mark.parametrize("chunksize, npartitions", [(1, 3), (2, 2)])
+def test_quantile_missing_multiple_partitions(method, chunksize, npartitions):
+    # See https://github.com/dask/dask/issues/9227.
+    df = pd.DataFrame({"A": [0.0, np.nan, 2.0]})
+    ddf = dd.from_pandas(df, chunksize=chunksize)
+    assert ddf.npartitions == npartitions
+
+    # Quantiles are approximate across partitions. Compare to the same
+    # non-null values with one value per partition, omitting the null.
+    # chunksize=1 above also exercises an entirely null partition.
+    clean = dd.from_pandas(pd.DataFrame({"A": [0.0, 2.0]}), chunksize=1)
+
+    q = [0.0, 0.25, 0.5, 0.75, 1.0]
+    result = ddf.quantile(q, method=method).compute()
+    assert_eq(result, clean.quantile(q, method=method), check_exact=True)
+    assert_eq(result.loc[[0.0, 1.0]], df.quantile([0.0, 1.0]), check_exact=True)
+
+    result = ddf.A.quantile(q, method=method).compute()
+    assert_eq(result, clean.A.quantile(q, method=method), check_exact=True)
+    assert_eq(result.loc[[0.0, 1.0]], df.A.quantile([0.0, 1.0]), check_exact=True)
+
+    assert_eq(ddf.quantile(method=method), clean.quantile(method=method))
+    assert_eq(ddf.A.quantile(method=method), clean.A.quantile(method=method))
 
 
 @pytest.mark.parametrize(
